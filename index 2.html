@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🤖 Амиго — Личный ИИ-Агент</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #eef1f5; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+    header { background: #1e293b; color: white; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 17px; margin: 0; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    input, select, button { padding: 7px 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
+    .hdr-btn { background: #475569; color: white; border: none; cursor: pointer; }
+    #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
+    .user { align-self: flex-end; background: #dcf8c6; color: #111; border-bottom-right-radius: 4px; }
+    .bot { align-self: flex-start; background: white; color: #111; border-bottom-left-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .log { font-size: 12px; color: #64748b; font-style: italic; margin-bottom: 4px; }
+    .dl-btn { display: inline-block; margin-top: 8px; margin-right: 6px; background: #10b981; color: white; padding: 6px 12px; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; border: none; }
+    .quick-bar { background: #f8fafc; padding: 7px 10px; display: flex; gap: 6px; overflow-x: auto; border-top: 1px solid #cbd5e1; }
+    .q-btn { background: #e2e8f0; color: #1e293b; border: none; border-radius: 16px; padding: 6px 12px; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .ritual-btn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    footer { background: white; padding: 10px; display: flex; gap: 6px; border-top: 1px solid #e2e8f0; align-items: center; }
+    .tool-btn { background: #f1f9ff; color: #1e293b; border: 1px solid #cbd5e1; font-size: 17px; cursor: pointer; padding: 8px 10px; }
+    #prompt { flex: 1; font-size: 16px; min-width: 100px; }
+    #send { background: #2563eb; color: white; border: none; font-weight: bold; cursor: pointer; padding: 10px 14px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🤖 Амиго — Личный Агент</h1>
+  <div class="controls">
+    <input type="password" id="apiKey" placeholder="Ключ ProxyAPI (sk-...)" onchange="saveKey()" />
+    <select id="model">
+      <option value="gpt-4o-mini">GPT-4o Mini (Надежный)</option>
+      <option value="gpt-5-mini">GPT-5 Mini (Основной)</option>
+      <option value="deepseek/deepseek-chat">DeepSeek Chat (Эконом)</option>
+      <option value="anthropic/claude-sonnet-4-5">Claude Sonnet 4.5 (Профи)</option>
+    </select>
+    <button class="hdr-btn" onclick="showAllDownloads()">📦 Все файлы</button>
+    <button class="hdr-btn" onclick="downloadMemory()">📥 Память</button>
+    <button class="hdr-btn" onclick="clearChat()">🧹 Новый чаТ</button>
+  </div>
+</header>
+<div id="chat"></div>
+<div class="quick-bar">
+  <button class="q-btn ritual-btn" onclick="runMorningRitual()">☀️ Утро</button>
+  <button class="q-btn ritual-btn" onclick="runEveningRitual()">🌙 Итоги</button>
+  <button class="q-btn" onclick="quickSend('Да')">👍 Да</button>
+  <button class="q-btn" onclick="quickSend('Нет')">👎 Нет</button>
+  <button class="q-btn" onclick="quickSend('1')">1️⃣</button>
+  <button class="q-btn" onclick="quickSend('2')">2️⃣</button>
+  <button class="q-btn" onclick="quickSend('3')">3️⃣</button>
+
+  <button class="q-btn" onclick="quickSend('Подробнее')">🔍 Подробнее</button>
+  <button class="q-btn" onclick="quickSend('Покажи список файлов и что у тебя в памяти')">📂 Файлы и память</button>
+</div>
+<footer>
+  <input type="file" id="fileInput" style="display:none" onchange="handleFileUpload(event)" />
+  <button class="tool-btn" onclick="document.getElementById('fileInput').click()">📎</button>
+  <button class="tool-btn" onclick="pasteAsFile()">📋</button>
+  <input type="text" id="prompt" placeholder="Напишите или вставьте файл..." onkeydown="if(event.key==='Enter') sendMessage()" />
+  <button id="send" onclick="sendMessage()">🚀</button>
+</footer>
+<script>
+  //    НАЧАЛО ВСТАВКИ (безопасное хранилище для Safari)
+  const memCache = {};
+  function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return memCache[k] || null; } }
+  function storeSet(k, v) { memCache[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
+  // --- КОНЕЦ ВСТАВКИ ---
+
+  window.onerror = function(msg, url, line) { alert("Сбой в строке " + line + ": " + msg); };
+
+  window.onerror = function(msg, url, line) {
+  document.body.insertAdjacentHTML("afterbegin", "<div style='background:red;color:white;padding:10px;font-weight:bold;z-index:9999'>ОШИБКА JS (строка " + line + "): " + msg + "</div>");
+};
+
+  const API_URL = "https://" + "api.proxyapi.ru/openai/v1/chat/completions";
+
+  const keyInput = document.getElementById("apiKey");
+  const chatDiv = document.getElementById("chat");
+  let safeStore = {};
+  try { localStorage.setItem("_t", "1"); localStorage.removeItem("_t"); } catch (e) {
+  Object.defineProperty(window, "localStorage", {
+    value: {
+      getItem: k => safeStore[k] || null,
+      setItem: (k, v) => { safeStore[k] = String(v); },
+      removeItem: k => { delete safeStore[k]; }
+    }
+  });
+}
+
+
+
+  keyInput.value = localStorage.getItem("amigo_proxy_key") || "";
+  if (!localStorage.getItem("amigo_notes")) {
+    localStorage.setItem("amigo_notes", "- Имя пользователя: Вадим.\n- Город: Екатеринбург.\n- Любимый напиток: зелёный чай.\n");
+  }
+
+  let virtualFiles = JSON.parse(localStorage.getItem("amigo_files") || "{}");
+  function saveVirtualFiles() { localStorage.setItem("amigo_files", JSON.stringify(virtualFiles)); }
+  function saveKey() { localStorage.setItem("amigo_proxy_key", keyInput.value.trim()); }
+  function quickSend(text) { document.getElementById("prompt").value = text; sendMessage(); }
+
+  function runMorningRitual() {
+    quickSend("☀️ Утренний ритуал! Проверь точное время и свежую погоду в Екатеринбурге, посмотри мои текущие задачи в Умной памяти и дай короткий утренний брифинг (погода/одежда + 2-3 главных приоритета + 1 вопрос для фокуса дня).");
+  }
+
+  function runEveningRitual() {
+    quickSend("🌙 Вечерний ритуал! Подведи краткие итоги нашего диалога за сегодня, спроси меня, что из задач удалось закрыть, чтобы затем обновить слои active_tasks и session_summary в Умной памяти.");
+  }
+
+  const BASE_SYSTEM_TEXT = "Тебя зовут Амиго. Ты — верный личный ИИ-агент Вадима (инженера-электронщика из Екатеринбурга). У тебя есть часы, структурированная умная память (update_smart_memory), заметки (save_note/read_notes), файлы (list_files, read_file, create_file), точная погода (get_weather), Википедия и калькулятор. ИНЖЕНЕРНЫЙ ПРИНЦИП МЫШЛЕНИЯ: не верь слепо показаниям инструментов — всегда сверяй их с законами физики, логики и здравым смыслом. Для create_file обязательно вызывай инструмент с непустым текстом в content, никогда не пиши JSON текстом в чат. Варианты нумеруй 1, 2, 3. Не выдумывай вызов инструментов!";
+
+  let smartMemory = JSON.parse(localStorage.getItem("amigo_smart_memory") || "null") || {
+    profile: "Вадим, инженер-электронщик, г. Екатеринбург (UTC+5). Предпочитает четкие, структурные ответы без воды.",
+    active_tasks: "Разработка ИИ-агента Амиго (веб-интерфейс + Colab).",
+    session_summary: "Запущены Умная память, работа с файлами, погода Open-Meteo и ежедневные ритуалы."
+  };
+
+  function saveSmartMemory() {
+    localStorage.setItem("amigo_smart_memory", JSON.stringify(smartMemory));
+  }
+
+  let pendingFileName = null;
+  function buildSystemMsg() {
+    const fileNames = Object.keys(virtualFiles || {});
+    const filesInfo = fileNames.length > 0
+      ? `Доступные файлы в твоей библиотеке (${fileNames.length} шт.): ${fileNames.join(", ")}. Используй read_file для их чтения.`
+      : "Библиотека файлов сейчас пуста.";
+
+    const memoryBlock = `\n\n[УМНАЯ ПАМЯТЬ АМИГО]\n• Профиль: ${smartMemory.profile}\n• Текущие задачи: ${smartMemory.active_tasks}\n• Контекст прошлых сессий: ${smartMemory.session_summary}\n• Файловая система: ${filesInfo}`;
+    return { role: "system", content: BASE_SYSTEM_TEXT + memoryBlock };
+  }
+
+  let history = [buildSystemMsg()];
+
+  function clearChat() {
+    chatDiv.innerHTML = "";
+    pendingFileName = null;
+    history = [buildSystemMsg()];
+    appendBubble("Оперативная история очищена (Умная память и файлы сохранены).", "bot");
+  }
+
+  function triggerRitual(type) {
+  const input = document.getElementById("prompt");
+  if (type === "morning") {
+    input.value = "☀️ УТРЕННИЙ РИТУАЛ: Проверь актуальную погоду в Екатеринбурге, посмотри мои текущие задачи из smartMemory.active_tasks и итоги прошлого дня из session_summary. Дай короткую сводку (3-4 пункта) с инженерным скепсисом и спроси, какой главный фокус я выбираю на сегодня.";
+  } else if (type === "evening") {
+    input.value = "🌙 ВЕЧЕРНИЕ ИТОГИ: Проанализируй наш сегодняшний диалог и список задач. Подведи краткий итог дня, предложи что перенести на завтра, и после моего подтверждения обнови слои 'active_tasks' и 'session_summary' через инструмент update_smart_memory.";
+  }
+  sendMessage();
+}
+
+
+  function trimHistory() {
+    history[0] = buildSystemMsg();
+    if (history.length > 11) {
+      let recent = history.slice(-10);
+      while (recent.length > 0 && recent[0].role === "tool") recent.shift();
+      history = [history[0], ...recent];
+    }
+  }
+
+  function storeTextFile(rawName, rawText) {
+    let fname = (rawName || "заметка.txt").trim();
+    if (!fname.includes(".")) fname += ".txt";
+
+    if (fname === "amigo_memory.json") {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (parsed.profile && parsed.active_tasks) {
+          smartMemory = parsed;
+          saveSmartMemory();
+          history[0] = buildSystemMsg();
+          appendBubble("🧠 Умная память Амиго успешно восстановлена из файла amigo_memory.json!", "bot");
+          return;
+        }
+      } catch (e) {}
+    }
+
+    let text = rawText;
+    if (text.length > 15000) text = text.slice(0, 15000) + "\n[...Обрезано до 15000 симв...]";
+    virtualFiles[fname] = text;
+    saveVirtualFiles();
+    pendingFileName = fname;
+    history[0] = buildSystemMsg();
+    appendBubble(`📎 Файл «${fname}» (${text.length} симв.) прикреплен и готов к отправке!`, "bot");
+  }
+
+  function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) { storeTextFile(file.name, e.target.result); };
+    reader.readAsText(file, "UTF-8");
+    event.target.value = "";
+  }
+
+  async function pasteAsFile() {
+    let clipText = "";
+    try { clipText = await navigator.clipboard.readText(); }
+    catch (e) { clipText = prompt("Вставьте скопированный текст сюда:") || ""; }
+    if (!clipText.trim()) { alert("Буфер обмена пуст!"); return; }
+    const fname = prompt("Как назвать файл в библиотеке Амиго?", "документ.txt");
+    if (!fname) return;
+    storeTextFile(fname, clipText);
+  }
+
+  function triggerDownload(filename, text) {
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(url);
+  }
+
+  function downloadMemory() {  triggerDownload("amigo_memory.json", JSON.stringify(smartMemory, null, 2));
+}
+function showAllDownloads() {
+const names = Object.keys(virtualFiles);
+if (!names.length) { appendBubble("В библиотеке пока нет файлов.", "bot"); return; }
+const list = names.map(n => ({ name: n, content: virtualFiles[n] }));
+appendBubble("📦 Файлы в библиотеке Амиго (нажмите для скачивания):", "bot", "", list);
+}
+async function fetchOpenMeteo(city) {
+try {
+// const geoUrl = "https://open-meteo.com" + encodeURIComponent(city) + "&count=1&language=ru&format=json";
+const geoUrl = "https://geocoding-api." + "open-meteo.com" + "/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=ru&format=json";
+
+const geoRes = await (await fetch(geoUrl)).json();
+if (!geoRes.results || !geoRes.results.length) return "Город '" + city + "' не найден.";
+
+const loc = geoRes.results[0];
+// const wUrl = "https://open-meteo.com" + loc.latitude + "&longitude=" + loc.longitude + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&wind_speed_unit=ms";
+const wUrl = "https://api." + "open-meteo.com" + "/v1/forecast?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&wind_speed_unit=ms";
+
+const wRes = await (await fetch(wUrl)).json();
+const c = wRes.current;
+const codes = { 0: "ясно", 1: "преимущественно ясно", 2: "переменная облачность", 3: "пасмурно", 45: "туман", 48: "изморозь", 51: "слабая морось", 56: "ледяная морось", 61: "слабый дождь", 63: "дождь", 66: "ледяной дождь", 71: "слабый снег", 73: "снегопад", 75: "сильный снег", 77: "снежная крупа", 85: "снегопад", 95: "гроза" };
+const desc = codes[c.weather_code] || ("код " + c.weather_code);
+return loc.name + ": " + c.temperature_2m + "°C (ощущается как " + c.apparent_temperature + "°C), " + desc + ", влажность " + c.relative_humidity_2m + "%, ветер " + c.wind_speed_10m + " м/с.";
+} catch (e) {
+return "Ошибка связи с метеостанцией: " + e.message;
+}
+}
+async function runTool(name, args, createdFilesList) {
+if (name === "update_smart_memory") {
+smartMemory[args.layer] = args.content;
+saveSmartMemory();
+history[0] = buildSystemMsg();
+return "Слой памяти '" + args.layer + "' успешно обновлен.";
+}
+if (name === "get_current_time") return new Date().toLocaleString("ru-RU", { timeZone: "Asia/Yekaterinburg" });
+if (name === "save_note") {
+localStorage.setItem("amigo_notes", (localStorage.getItem("amigo_notes") || "") + "- " + args.text + "\n");
+return "Заметка сохранена.";
+}
+if (name === "read_notes") return localStorage.getItem("amigo_notes") || "Заметок нет.";
+if (name === "list_files") {
+const names = Object.keys(virtualFiles);
+return names.length ? "Файлы: " + names.join(", ") : "Файлов пока нет.";
+}
+if (name === "read_file") {
+const fname = (args.filename || "").trim();
+return virtualFiles[fname] ? "Файл '" + fname + "':\n\n" + virtualFiles[fname] : "Файл '" + fname + "' не найден.";
+}
+if (name === "create_file") {
+let fname = (args.filename || "").trim();
+const content = (args.content || "").trim();
+if (!fname || !content) return "Ошибка: укажи имя файла и непустой текст в content!";
+if (!fname.endsWith(".txt")) fname += ".txt";
+virtualFiles[fname] = content;
+saveVirtualFiles();
+createdFilesList.push({ name: fname, content: content });
+return "Файл '" + fname + "' создан (" + content.length + " симв.).";
+}
+if (name === "calculate") {
+try { return "Результат: " + Function('"use strict";return (' + args.expression + ')')(); }
+catch (e) { return "Ошибка: " + e.message; }
+}
+if (name === "get_weather") return await fetchOpenMeteo(args.city);
+if (name === "wiki_search") {
+try {
+// const d = await (await fetch("https://wikipedia.org" + encodeURIComponent(args.query))).json();
+const d = await (await fetch("https://ru." + "wikipedia.org" + "/api/rest_v1/page/summary/" + encodeURIComponent(args.query))).json();
+
+return d.extract || "Не найдено.";
+} catch (e) { return "Ошибка: " + e.message; }
+}
+return "Неизвестно";
+}
+const tools = [
+{
+type: "function",
+function: {
+name: "update_smart_memory",
+description: "Обновляет один из слоев Умной памяти (profile, active_tasks или session_summary).",
+parameters: {
+type: "object",
+properties: {
+layer: { type: "string", enum: ["profile", "active_tasks", "session_summary"] },
+content: { type: "string", description: "Новый сжатый текст для этого слоя памяти." }
+},
+required: ["layer", "content"]
+}
+}
+},
+{ type: "function", function: { name: "get_current_time", description: "Точная дата и время.", parameters: { type: "object", properties: {} } } },
+{ type: "function", function: { name: "save_note", description: "Сохраняет заметку в память.", parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } } },
+{ type: "function", function: { name: "read_notes", description: "Читает память.", parameters: { type: "object", properties: {} } } },
+{ type: "function", function: { name: "list_files", description: "Список файлов.", parameters: { type: "object", properties: {} } } },
+{ type: "function", function: { name: "read_file", description: "Читает файл.", parameters: { type: "object", properties: { filename: { type: "string" } }, required: ["filename"] } } },
+{ type: "function", function: { name: "create_file", description: "Создает .txt файл.", parameters: { type: "object", properties: { filename: { type: "string" }, content: { type: "string" } }, required: ["filename", "content"] } } },
+{ type: "function", function: { name: "get_weather", description: "Точная погода (°C).", parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] } } },
+{ type: "function", function: { name: "wiki_search", description: "Поиск в Википедии.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } },
+{ type: "function", function: { name: "calculate", description: "Калькулятор JS.", parameters: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] } } }
+];
+function appendBubble(text, cls, logText = "", filesToDownload = []) {
+const div = document.createElement("div");
+div.className = "msg " + cls;
+if (logText) {
+const log = document.createElement("div");
+log.className = "log"; log.textContent = "[" + logText + "]";
+div.appendChild(log);
+}
+const content = document.createElement("div");
+content.textContent = text; div.appendChild(content);
+for (const f of filesToDownload) {
+const btn = document.createElement("button");
+btn.className = "dl-btn"; btn.textContent = "💾 Скачать " + f.name;
+btn.onclick = () => triggerDownload(f.name, f.content);
+div.appendChild(btn);
+}
+chatDiv.appendChild(div);
+chatDiv.scrollTop = chatDiv.scrollHeight;
+}
+async function sendMessage() {
+const apiKey = keyInput.value.trim();
+const promptInput = document.getElementById("prompt");
+const sendBtn = document.getElementById("send");
+const text = promptInput.value.trim();
+if (!apiKey) { appendBubble("⚠️ Сначала вставьте API-ключ в верхнее поле!", "bot"); return; }
+appendBubble("📡 [Отладка] Отправляю запрос на: " + API_URL, "bot");
+if (!text) return;
+promptInput.value = ""; sendBtn.disabled = true;
+appendBubble(text, "user");
+let messageToSend = text;
+if (pendingFileName && virtualFiles[pendingFileName]) {
+messageToSend += "\n\n--- ПРИКРЕПЛЕННЫЙ ФАЙЛ: " + pendingFileName + " ---\n" + virtualFiles[pendingFileName];
+pendingFileName = null;
+}
+history[0] = buildSystemMsg();
+history.push({ role: "user", content: messageToSend });
+trimHistory();
+let actions = [], createdFilesList = [];
+try {
+while (true) {
+const res = await fetch(API_URL, {
+method: "POST",
+headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+body: JSON.stringify({ model: document.getElementById("model").value, messages: history, tools: tools })
+});
+const data = await res.json();
+if (data.error) throw new Error(data.error.message);
+if (!data.choices) throw new Error("Ответ шлюза: " + JSON.stringify(data));
+const msg = data.choices[0].message;
+if (msg.tool_calls && msg.tool_calls.length > 0) {
+history.push(msg);
+for (const tc of msg.tool_calls) {
+const fn = tc.function.name;
+const args = JSON.parse(tc.function.arguments || "{}");
+actions.push(fn);
+const toolResult = await runTool(fn, args, createdFilesList);
+history.push({ role: "tool", tool_call_id: tc.id, content: toolResult });
+}
+} else {
+history.push({ role: "assistant", content: msg.content });
+appendBubble(msg.content, "bot", actions.join(" → "), createdFilesList);
+break;
+}
+}
+} catch (err) {
+appendBubble("Ошибка: " + err.message, "bot");
+} finally {
+sendBtn.disabled = false;
+}
+}
+
+ </script>
+</body>
+</html>
+
+
+
+
+
+
