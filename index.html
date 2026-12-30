@@ -33,9 +33,9 @@
     <input type="password" id="apiKey" placeholder="Ключ ProxyAPI (sk-...)" onchange="saveKey()" />
     <select id="model">
       <option value="gpt-4o-mini">GPT-4o Mini (Надежный)</option>
-      <option value="gpt-5-mini">GPT-5 Mini (Основной)</option>
+      <option value="gpt-5.4-mini">GPT-5.4 Mini (Основной)</option>
       <option value="deepseek/deepseek-chat">DeepSeek Chat (Эконом)</option>
-      <option value="anthropic/claude-sonnet-4-5">Claude Sonnet 4.5 (Профи)</option>
+      <option value="anthropic/claude-sonnet-4-6">Claude Sonnet-4-6 (Профи)</option>
     </select>
     <button class="hdr-btn" onclick="showAllDownloads()">📦 Все файлы</button>
     <button class="hdr-btn" onclick="downloadMemory()">📥 Память</button>
@@ -75,7 +75,7 @@
   document.body.insertAdjacentHTML("afterbegin", "<div style='background:red;color:white;padding:10px;font-weight:bold;z-index:9999'>ОШИБКА JS (строка " + line + "): " + msg + "</div>");
 };
 
-  const API_URL = "https://" + "api.proxyapi.ru/openai/v1/chat/completions";
+  const API_URL = "https://" + "api.proxyapi.ru/v1/chat/completions";
 
   const keyInput = document.getElementById("apiKey");
   const chatDiv = document.getElementById("chat");
